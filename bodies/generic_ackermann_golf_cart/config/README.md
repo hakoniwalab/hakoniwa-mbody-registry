@@ -61,8 +61,8 @@ the final model with MuJoCo and run the downstream strong check:
 
 ```bash
 cd ../hakoniwa-mujoco-robots
-python3.12 tools/recipe/generic_ackermann.py build
-python3.12 tools/recipe/generic_ackermann.py check
+python3 tools/recipe/generic_ackermann.py build
+python3 tools/recipe/generic_ackermann.py check
 ```
 
 The MBody headless check covers idle stability, straight travel, both turn
