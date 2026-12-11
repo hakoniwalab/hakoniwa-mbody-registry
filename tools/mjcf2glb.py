@@ -149,6 +149,19 @@ def parse_mesh_assets(root: ET.Element, mjcf_dir: Path) -> dict[str, MeshAsset]:
     return assets
 
 
+def parse_material_rgba(root: ET.Element) -> dict[str, np.ndarray]:
+    """The colour of each named <asset><material>, for geoms that name a material."""
+    colours: dict[str, np.ndarray] = {}
+    asset_element = root.find("asset")
+    if asset_element is None:
+        return colours
+    for material in asset_element.findall("material"):
+        name = material.get("name")
+        if name:
+            colours[name] = parse_vec(material.get("rgba"), 4, [1.0, 1.0, 1.0, 1.0])
+    return colours
+
+
 def parse_rgba(value: str | None) -> np.ndarray | None:
     if not value:
         return None
@@ -163,6 +176,7 @@ def parse_geom(
     mesh_assets: dict[str, MeshAsset],
     euler_in_degrees: bool,
     visible_only: bool = False,
+    material_rgba: dict[str, np.ndarray] | None = None,
 ) -> GeomSpec | None:
     geom_type = geom.get("type", "sphere")
     name = geom.get("name") or f"{body_name}_geom_{index}"
@@ -170,6 +184,9 @@ def parse_geom(
         geom.get("pos"), geom.get("quat"), geom.get("euler"), euler_in_degrees
     )
     rgba = parse_rgba(geom.get("rgba"))
+    if rgba is None and material_rgba and geom.get("material") in material_rgba:
+        # MuJoCo draws a geom with its material's colour unless the geom sets rgba itself.
+        rgba = material_rgba[geom.get("material")].copy()
     if visible_only and rgba is not None and rgba[3] <= 0.0:
         return None
 
@@ -317,6 +334,7 @@ def collect_body_parts(
     parts: dict[str, PartSpec],
     euler_in_degrees: bool,
     visible_only: bool,
+    material_rgba: dict[str, np.ndarray] | None = None,
 ) -> None:
     body_name = body.get("name", "worldbody")
     world_transform = parent_transform @ pose_to_transform(
@@ -326,7 +344,8 @@ def collect_body_parts(
     direct_geoms: list[tuple[GeomSpec, np.ndarray]] = []
     for index, geom in enumerate(body.findall("geom")):
         spec = parse_geom(
-            geom, index, body_name, mesh_assets, euler_in_degrees, visible_only
+            geom, index, body_name, mesh_assets, euler_in_degrees, visible_only,
+            material_rgba,
         )
         if spec is not None:
             direct_geoms.append((spec, world_transform @ spec.transform))
@@ -340,7 +359,8 @@ def collect_body_parts(
 
     for child in body.findall("body"):
         collect_body_parts(
-            child, world_transform, mesh_assets, parts, euler_in_degrees, visible_only
+            child, world_transform, mesh_assets, parts, euler_in_degrees, visible_only,
+            material_rgba,
         )
 
 
@@ -351,6 +371,7 @@ def collect_geom_parts(
     parts: dict[str, PartSpec],
     euler_in_degrees: bool,
     visible_only: bool,
+    material_rgba: dict[str, np.ndarray] | None = None,
 ) -> None:
     body_name = body.get("name", "worldbody")
     world_transform = parent_transform @ pose_to_transform(
@@ -359,7 +380,8 @@ def collect_geom_parts(
 
     for index, geom in enumerate(body.findall("geom")):
         spec = parse_geom(
-            geom, index, body_name, mesh_assets, euler_in_degrees, visible_only
+            geom, index, body_name, mesh_assets, euler_in_degrees, visible_only,
+            material_rgba,
         )
         if spec is not None:
             part_name = spec.name
@@ -372,7 +394,8 @@ def collect_geom_parts(
 
     for child in body.findall("body"):
         collect_geom_parts(
-            child, world_transform, mesh_assets, parts, euler_in_degrees, visible_only
+            child, world_transform, mesh_assets, parts, euler_in_degrees, visible_only,
+            material_rgba,
         )
 
 
@@ -392,6 +415,7 @@ def export_parts(
         fail("MJCF is missing <worldbody>.")
 
     mesh_assets = parse_mesh_assets(root, input_file.parent.resolve())
+    material_rgba = parse_material_rgba(root)
     parts: dict[str, PartSpec] = {}
     compiler = root.find("compiler")
     angle_unit = "degree" if compiler is None else compiler.get("angle", "degree")
@@ -401,11 +425,13 @@ def export_parts(
 
     if split_by == "body":
         collect_body_parts(
-            worldbody, np.eye(4), mesh_assets, parts, euler_in_degrees, visible_only
+            worldbody, np.eye(4), mesh_assets, parts, euler_in_degrees, visible_only,
+            material_rgba,
         )
     elif split_by == "geom":
         collect_geom_parts(
-            worldbody, np.eye(4), mesh_assets, parts, euler_in_degrees, visible_only
+            worldbody, np.eye(4), mesh_assets, parts, euler_in_degrees, visible_only,
+            material_rgba,
         )
     else:
         fail(f"Unsupported split mode: {split_by}")

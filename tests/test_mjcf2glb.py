@@ -46,6 +46,37 @@ class Mjcf2GlbTest(unittest.TestCase):
             MJCF2GLB.parse_geom(transparent, 0, "body", {}, True)
         )
 
+    def test_named_material_gives_the_geom_its_colour(self):
+        root = ET.fromstring(
+            '<mujoco><asset><material name="paint" rgba="0.8 0.1 0.1 1"/></asset></mujoco>'
+        )
+        colours = MJCF2GLB.parse_material_rgba(root)
+        geom = MJCF2GLB.parse_geom(
+            ET.fromstring('<geom name="cab" type="box" material="paint"/>'),
+            0, "body", {}, True, False, colours,
+        )
+
+        self.assertEqual(geom.rgba.tolist(), [0.8, 0.1, 0.1, 1.0])
+
+    def test_geom_rgba_wins_over_its_material(self):
+        colours = {"paint": np.asarray([0.8, 0.1, 0.1, 1.0])}
+        geom = MJCF2GLB.parse_geom(
+            ET.fromstring('<geom name="cab" type="box" material="paint" rgba="0 0 1 1"/>'),
+            0, "body", {}, True, False, colours,
+        )
+
+        self.assertEqual(geom.rgba.tolist(), [0.0, 0.0, 1.0, 1.0])
+
+    def test_visible_only_skips_geom_with_transparent_material(self):
+        colours = {"hidden": np.asarray([1.0, 1.0, 1.0, 0.0])}
+
+        self.assertIsNone(
+            MJCF2GLB.parse_geom(
+                ET.fromstring('<geom name="c" type="box" material="hidden"/>'),
+                0, "body", {}, True, True, colours,
+            )
+        )
+
     def test_partial_alpha_exports_as_blended_pbr_material(self):
         geom = MJCF2GLB.parse_geom(
             ET.fromstring('<geom name="glass" type="box" rgba="0.1 0.2 0.3 0.28"/>'),
