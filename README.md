@@ -230,6 +230,19 @@ The exact outputs depend on the robot-specific config present under `bodies/<nam
 - optional `pdutypes.json`
 - optional `pdu_def.json`
 
+## glTF / GLB to OBJ for MuJoCo
+
+`tools/glb2obj.py` turns a `.glb` or `.gltf` model (for example a scanned object or a statue from an asset library) into an OBJ mesh MuJoCo can load. This is the opposite direction of `mjcf2glb.py`: the input is a visual model, the output is a shape for physics and ray casting.
+
+```bash
+python3 tools/glb2obj.py path/to/model.glb -o path/to/model.obj
+```
+
+- Node transforms are applied; the parts are merged into one OBJ, or written one per part with `--split`.
+- glTF is Y-up, MuJoCo is Z-up: the model is turned +90° about X unless `--up z` is given. `--scale` multiplies the size (glTF is in metres).
+- Only vertices and triangles are written; materials, textures, UVs and normals are dropped.
+- In MJCF: `<mesh name="model" file="model.obj"/>` and `<geom type="mesh" mesh="model"/>`. MuJoCo collides with the convex hull of a mesh, but rays (LiDAR, rangefinders) hit its triangles.
+
 ## ROS-free Xacro Package Mapping
 
 `tools/xacro2urdf.py` can expand Xacro files that contain ROS-style `$(find PACKAGE)` references without installing ROS.
